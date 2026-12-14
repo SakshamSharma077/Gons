@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#121135">
+<meta name="theme-color" content="#f6f7f4">
 <title>Facet Rush • Polygon Arena</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2342eeff' stroke='%23090928' stroke-width='2' d='M16 2L31 29H1Z'/%3E%3Cpath stroke='%23090928' stroke-width='3' d='M13 17v5m6-5v5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -28,53 +28,21 @@
 <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="5" d="M8 5v14M16 5v14"/></symbol>
 </defs></svg>
 <canvas id="screen" aria-label="Polygon arena"></canvas>
-<div id="best"><svg><use href="#trophy"/></svg><div>BEST SCORE<strong id="record">0</strong></div></div>
+<div id="best"><svg><use href="#trophy"/></svg><div>BEST EDGES<strong id="record">0</strong></div></div>
 <nav>
 <button id="audio" class="icon" aria-label="Mute sound" title="Mute sound"><svg><use href="#volume"/></svg></button>
 <button id="fullscreen" class="icon" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button>
 <button id="leave" class="icon" aria-label="Game menu" title="Game menu" hidden><svg><use href="#pause"/></svg></button>
 </nav>
 <main id="lobby">
-<h1 aria-label="Facet Rush">
-<svg viewBox="0 0 800 172" class="logo" aria-hidden="true">
-<defs>
-<linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".54" stop-color="#fff"/><stop offset=".56" stop-color="#dcf6ff"/><stop offset="1" stop-color="#98ccff"/></linearGradient>
-<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff692"/><stop offset=".54" stop-color="#ffe549"/><stop offset=".56" stop-color="#ffce2b"/><stop offset="1" stop-color="#ff9521"/></linearGradient>
-<g id="facet" fill-rule="evenodd">
-<path d="M0 0H69L66 23H30V41H61L58 63H30V99H0Z"/>
-<path d="M55 99L80 0H121L146 99H115L112 82H89L86 99ZM93 60H108L100 22Z"/>
-<path d="M226 4L220 28Q184 16 181 39V61Q183 82 222 70L226 95Q148 117 149 59V40Q148-14 226 4Z"/>
-<path d="M234 0H302V23H264V38H296V60H264V76H303V99H234Z"/>
-<path d="M310 0H391V25H366V99H335V25H310Z"/>
-</g>
-<g id="rush" fill-rule="evenodd">
-<path d="M412 0H452Q496 0 494 33Q494 54 478 61L500 99H465L448 67H442V99H412ZM442 22V46H450Q464 46 464 33Q464 22 450 22Z"/>
-<path d="M504 0H535V65Q535 78 547 78Q559 78 559 65V0H589V64Q589 102 546 102Q504 102 504 64Z"/>
-<path d="M672 5L666 29Q632 17 629 28Q627 34 649 40Q676 48 675 70Q675 114 597 96L602 71Q643 85 643 72Q645 67 623 61Q595 52 597 29Q600-11 672 5Z"/>
-<path d="M684 0H715V37H738V0H769V99H738V63H715V99H684Z"/>
-</g>
-<g id="both"><use href="#facet"/><use href="#rush"/></g>
-</defs>
-<g transform="translate(25 43) rotate(-2.5) skewX(-9)" stroke-linejoin="round">
-<use href="#both" y="15" fill="#080927" stroke="#080927" stroke-width="18"/>
-<use href="#both" y="8" fill="#5453b2" stroke="#0a0a2d" stroke-width="17"/>
-<use href="#both" fill="#0a0a2d" stroke="#0a0a2d" stroke-width="17"/>
-<use href="#facet" y="7" fill="#4574d2" stroke="#4574d2" stroke-width="3"/>
-<use href="#rush" y="7" fill="#df5326" stroke="#df5326" stroke-width="3"/>
-<use href="#facet" fill="url(#ice)" stroke="white" stroke-width="3"/>
-<use href="#rush" fill="url(#gold)" stroke="#fff485" stroke-width="3"/>
-</g>
-<path fill="white" d="M71 18Q72 41 97 42Q72 43 71 68Q70 43 46 42Q70 41 71 18M659 0Q660 14 676 16Q660 17 659 32Q658 17 643 16Q658 15 659 0"/>
-</svg>
-</h1>
+<h1>Facet<span>Rush</span></h1>
 <form id="entry">
 <div class="namebox">
-<canvas id="avatar" width="96" height="96"></canvas>
-<input id="nick" aria-label="Nickname" maxlength="14" placeholder="Enter nickname" autocomplete="off" spellcheck="false">
+<button type="button" id="choose" title="Change color" aria-label="Change color"><canvas id="avatar" width="96" height="96"></canvas></button>
+<input id="nick" aria-label="Nickname" maxlength="14" placeholder="Nickname" autocomplete="off" spellcheck="false">
 <button type="button" title="Random nickname" aria-label="Random nickname" id="random"><svg><use href="#dice"/></svg></button>
 </div>
-<div id="palette" role="group" aria-label="Choose your color"></div>
-<button type="submit" class="primary" id="play"><svg><use href="#go"/></svg><span>PLAY</span></button>
+<button type="submit" class="primary" id="play"><span>Play</span><svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
 <div class="options">
 <label id="modeLabel"><svg><use id="modeIcon" href="#globe"/></svg><span id="modeText">Online</span><svg class="small"><use href="#down"/></svg>
 <select id="mode" aria-label="Arena mode"><option value="online">Online</option><option value="solo">Solo</option></select></label>
@@ -82,8 +50,9 @@
 <button type="button" id="helpBtn"><svg><use href="#help"/></svg>How to play</button>
 </div>
 </form>
+<div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span><kbd>Space</kbd> shoot</span></div>
+<div class="mobile">Drag to move · Tap right to shoot</div>
 </main>
-<footer><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M5 10h14M12 2v8"/><path d="M6 9q0-6 6-6v6" fill="currentColor"/></svg> Aim &amp; fire</span><span><kbd>Space</kbd> Dash</span></footer>
 <dialog id="panel">
 <button id="closeBtn" class="icon" aria-label="Close"><svg><use href="#close"/></svg></button>
 <h2 id="heading"></h2><div id="details"></div>

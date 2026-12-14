@@ -1,5 +1,5 @@
-import { World, cleanName, clamp } from './world.js'
-import { gem, colors, scene, backdrop } from './art.js'
+import { World, cleanName, clamp, shape } from './world.js'
+import { polygon, colors, scene, backdrop } from './art.js'
 import { View } from './view.js'
 
 const $ = (id) => document.getElementById(id)
@@ -47,11 +47,10 @@ const keys = new Set()
 const control = {
   touch: matchMedia('(pointer:coarse)').matches,
   sticks: [],
-  aim: 0,
-  dash: false,
+  map: false,
   fire: false,
   tap: false,
-  dashAt: () => [width - 62, height - 211],
+  queued: -1,
 }
 function resize() {
   width = innerWidth
@@ -73,10 +72,9 @@ function sound(type) {
     shoot: [390, 95, 0.09],
     grow: [680, 1150, 0.12],
     out: [240, 42, 0.55],
-    hit: [140, 52, 0.22],
-    tag: [520, 260, 0.09],
+
     kill: [570, 1280, 0.26],
-    dash: [150, 540, 0.11],
+
     select: [560, 750, 0.06],
   }
   if (!notes[type]) return
@@ -138,23 +136,13 @@ function choose(i) {
   save('color', i)
   const ctx = $('avatar').getContext('2d')
   ctx.clearRect(0, 0, 96, 96)
-  gem(ctx, 48, 49, 42, 3, color, 0.07, 0)
-  Array.from($('palette').children).forEach((el, j) => el.setAttribute('aria-pressed', j === i))
+  polygon(ctx, 48, 47, 33, 3, colors[i], 0, 6)
 }
-colors.forEach((c, i) => {
-  const el = document.createElement('button')
-  el.type = 'button'
-  el.className = 'swatch'
-  el.style.setProperty('--color', c)
-  el.setAttribute('aria-label', ['Cyan', 'Mint', 'Yellow', 'Orange', 'Pink', 'Purple'][i])
-  el.innerHTML = '<svg><use href="#check"/></svg>'
-  el.onclick = () => {
-    choose(i)
-    enableSound()
-    sound('select')
-  }
-  $('palette').append(el)
-})
+$('choose').onclick = () => {
+  choose((color + 1) % colors.length)
+  enableSound()
+  sound('select')
+}
 choose(colors[color] ? color : 0)
 nick.value = get('nick', '')
 $('random').onclick = () => {
@@ -166,9 +154,9 @@ $('random').onclick = () => {
   sound('select')
 }
 function record(score = 0) {
-  const best = Math.max(Number(get('best', 0)) || 0, score)
+  const best = Math.max(Number(get('peak', 0)) || 0, score)
   $('record').textContent = best.toLocaleString()
-  if (score) save('best', best)
+  if (score) save('peak', best)
 }
 record()
 const offline = location.protocol === 'file:'
@@ -209,23 +197,25 @@ function dialog(title, html, primary, doIt, secondary = '', other = null, close 
 $('helpBtn').onclick = () =>
   dialog(
     'How to play',
-    '<p><b>Grow.</b> Collect glowing bars for 10 points and an extra side, up to 12. More sides let you fire faster.</p>' +
-      '<p><b>Survive.</b> Each shot costs one side. Triangles shoot for free, but one hit shatters them. Hits strip two sides and earn 25 points. A knockout earns 100.</p>' +
+    '<p>Start with three edges. Pick up a spinning line to grow. Climb the leaderboard by holding more edges than your rivals.</p>' +
       (control.touch
-        ? '<p><b>Drag left</b> to move. <b>Drag right</b> to aim and fire. Tap <b>Dash</b> to dodge.</p>'
-        : '<p>Move with <b>WASD</b> or the arrow keys. Aim with the mouse and hold <b>click</b> to fire. Press <b>Space</b> to dash and <b>Esc</b> for the menu.</p>') +
-      '<p>Survive four minutes online alongside players and bots. Solo lets you play until you shatter.</p>',
+        ? '<p>Drag on the left to move. Touch the right side to fire in the direction you face. Hold your score to see the map.</p>'
+        : '<p>Move with <b>WASD</b> or arrows. Press or hold <b>Space</b> to shoot along your last move. Hold <b>Tab</b> for the map. <b>Esc</b> opens the menu.</p>') +
+      '<p>Fire from four edges or more. A hit takes out any rival and steals most of their edges. Watch for red warnings.</p>' +
+      '<p>Misses stop at walls and anyone can collect them. Opposing shots cancel into a double pickup.</p>',
     'Got it',
   )
 function reset() {
   keys.clear()
   control.sticks = []
-  control.fire = control.tap = control.dash = false
+  control.fire = control.tap = control.map = false
+  control.queued = -1
+  control.mapId = null
 }
 function busy(value) {
   joining = value
   $('play').disabled = value
-  $('play').querySelector('span').textContent = value ? 'JOINING…' : 'PLAY'
+  $('play').querySelector('span').textContent = value ? 'Joining…' : 'Play'
   mode.disabled = value
 }
 function disconnect() {
@@ -239,7 +229,7 @@ function disconnect() {
   reset()
 }
 function home() {
-  record(view?.me?.score)
+  record(view?.me?.peak)
   disconnect()
   playing = paused = false
   world = player = view = null
@@ -261,35 +251,31 @@ function menu() {
   )
 }
 $('leave').onclick = menu
-function over([score, kills, peak, time, killer], lost = false) {
+function over([kills, peak, time, killer]) {
   disconnect()
   playing = paused = false
-  record(score)
-  const won = killer === null && !lost
-  sound(won ? 'kill' : 'out')
+  record(peak)
+  sound('out')
   $('leave').hidden = true
   dialog(
-    lost ? 'Disconnected' : won ? 'Rush complete!' : 'Shattered!',
-    '<div class="score">' +
-      score.toLocaleString() +
-      '</div>points<div class="stats"><div><strong>' +
+    'Run over',
+    '<div class="peak">' +
+      peak.toLocaleString() +
+      ' edges</div>' +
+      shape(peak) +
+      ' at your peak' +
+      '<div class="stats"><div><strong>' +
       kills +
-      '</strong>KOs</div><div><strong>' +
-      peak +
-      '</strong>Top sides</div><div><strong>' +
+      '</strong>Knockouts</div><div><strong>' +
       time +
       's</strong>Survived</div></div>' +
-      (lost
-        ? 'Your connection ended. Join a new arena to keep playing.'
-        : won
-          ? 'You survived the full four minutes!'
-          : 'Knocked out by <b id="killer"></b>'),
+      'Hit by <b id="killer"></b>',
     'Play again',
     start,
     'Main menu',
     home,
   )
-  if (!lost && !won) $('killer').textContent = killer
+  $('killer').textContent = killer || 'a rival'
 }
 function ready() {
   clearTimeout(connectionTimer)
@@ -306,8 +292,16 @@ function ready() {
 }
 function failed() {
   if (playing && view?.me) {
-    const p = view.me
-    over([p.score, p.kills, p.peak, p.age], true)
+    // Do not end a live run just because the host closes its socket.
+    disconnect()
+    control.solo = true
+    world = World.resume(view.seed, { p: view.snapshot, e: view.edges }, myId)
+    player = world.players.find((p) => p.id === myId)
+    view.receive(world.packet(), myId, sound)
+    lag = 0
+    icon('leave', 'pause', 'Game menu')
+    if (panel.open) panel.close()
+    toast('Connection ended · Continuing solo')
     return
   }
   home()
@@ -327,23 +321,24 @@ function failed() {
 }
 function start() {
   if (joining || playing) return
+  if (panel.open) panel.close()
   enableSound()
   disconnect()
   const name = cleanName(nick.value)
   if (nick.value.trim()) nick.value = name
   save('nick', nick.value)
   control.solo = mode.value === 'solo' || offline
-  view = new View()
   myId = null
-  world = null
   if (control.solo) {
-    world = new World()
+    world ??= new World()
+    view = new View(world.seed)
     player = world.join(name, color)
     myId = player.id
     view.receive(world.packet(), myId, sound)
     ready()
     return
   }
+  world = view = null
   busy(true)
   let ws
   try {
@@ -364,6 +359,8 @@ function start() {
     const state = JSON.parse(event.data)
     if (state.id) {
       myId = state.id
+      view = new View(state.seed)
+      view.edges = state.e
       return
     }
     if (state.end) {
@@ -381,6 +378,16 @@ $('entry').onsubmit = (e) => {
   e.preventDefault()
   start()
 }
+const moves = {
+  KeyD: 0,
+  ArrowRight: 0,
+  KeyS: 1,
+  ArrowDown: 1,
+  KeyA: 2,
+  ArrowLeft: 2,
+  KeyW: 3,
+  ArrowUp: 3,
+}
 window.addEventListener('keydown', (e) => {
   if (panel.open || e.metaKey || e.ctrlKey || e.altKey) return
   if (!playing) {
@@ -391,81 +398,79 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) menu()
     return
   }
+  if (e.code === 'Tab') {
+    e.preventDefault()
+    control.map = true
+    return
+  }
   if (e.code === 'Space') {
     e.preventDefault()
-    if (!e.repeat) control.dash = true
+    if (!e.repeat) control.tap = true
+  }
+  if (moves[e.code] !== undefined) {
+    e.preventDefault()
+    if (!e.repeat) control.queued = moves[e.code]
   }
   keys.add(e.code)
 })
-window.addEventListener('keyup', (e) => keys.delete(e.code))
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  if (e.code === 'Tab') control.map = false
+})
 window.addEventListener('blur', () => {
   reset()
   if (playing && control.solo) menu()
 })
 canvas.oncontextmenu = (e) => e.preventDefault()
-function aim(e) {
-  control.aim = Math.atan2(e.clientY - height / 2, e.clientX - width / 2)
-}
 canvas.onpointerdown = (e) => {
   if (!playing || panel.open) return
   canvas.setPointerCapture(e.pointerId)
   control.touch = e.pointerType !== 'mouse'
-  if (!control.touch) {
-    aim(e)
-    if (!e.button) control.fire = control.tap = true
-    else control.dash = true
-    return
-  }
   const x = e.clientX,
-    y = e.clientY,
-    [a, b] = control.dashAt()
-  if (Math.hypot(x - a, y - b) < 40) {
-    control.dash = true
+    y = e.clientY
+  if (x < 180 && y < 88) {
+    control.map = true
+    control.mapId = e.pointerId
     return
   }
-  const side = x < width / 2 ? 0 : 1
+  const side = !control.touch || x >= width / 2 ? 1 : 0
   if (!control.sticks[side]) control.sticks[side] = { id: e.pointerId, x, y, dx: 0, dy: 0 }
+  if (side) control.tap = true
 }
 canvas.onpointermove = (e) => {
-  if (!playing || panel.open) return
-  if (e.pointerType === 'mouse') {
-    aim(e)
-    return
-  }
-  control.sticks.forEach((s, i) => {
-    if (s?.id !== e.pointerId) return
-    const x = e.clientX - s.x,
-      y = e.clientY - s.y,
-      d = Math.hypot(x, y)
-    s.dx = x / Math.max(1, d / 37)
-    s.dy = y / Math.max(1, d / 37)
-    if (i && d > 5) {
-      control.aim = Math.atan2(y, x)
-      control.tap = true
-    }
-  })
+  const s = control.sticks[0]
+  if (!s || s.id !== e.pointerId) return
+  const x = e.clientX - s.x,
+    y = e.clientY - s.y,
+    d = Math.hypot(x, y)
+  s.dx = x / Math.max(1, d / 34)
+  s.dy = y / Math.max(1, d / 34)
+  if (d > 8) control.queued = Math.abs(x) > Math.abs(y) ? (x > 0 ? 0 : 2) : y > 0 ? 1 : 3
 }
 canvas.onlostpointercapture =
   canvas.onpointerup =
   canvas.onpointercancel =
     (e) => {
-      if (e.pointerType === 'mouse') control.fire = false
+      if (control.mapId === e.pointerId) {
+        control.map = false
+        control.mapId = null
+      }
       control.sticks.forEach((s, i) => {
         if (s?.id === e.pointerId) control.sticks[i] = null
       })
     }
 function input() {
-  const [left, right] = control.sticks
-  const held = (a, b) => Number(keys.has(a) || keys.has(b))
-  const u = {
-    x: left ? left.dx / 37 : held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
-    y: left ? left.dy / 37 : held('KeyS', 'ArrowDown') - held('KeyW', 'ArrowUp'),
-    a: control.aim,
-    fire: !!(control.fire || control.tap || (right && Math.hypot(right.dx, right.dy) > 5)),
-    dash: control.dash,
+  const [stick, right] = control.sticks
+  let dir = control.queued
+  if (dir < 0) {
+    for (const code of keys) if (moves[code] !== undefined) dir = moves[code]
+    if (stick && Math.hypot(stick.dx, stick.dy) > 8)
+      dir = Math.abs(stick.dx) > Math.abs(stick.dy) ? (stick.dx > 0 ? 0 : 2) : stick.dy > 0 ? 1 : 3
   }
-  control.tap = control.dash = false
-  return u
+  const fire = !!(control.tap || right || keys.has('Space'))
+  control.tap = false
+  control.queued = -1
+  return { dir, fire }
 }
 function frame(now) {
   const dt = clamp((now - previous) / 1000, 0, 0.08)
@@ -484,21 +489,14 @@ function frame(now) {
         world.step(0.02)
         lag -= 0.02
         if (!world.players.includes(player)) {
-          const id = world.events.find((e) => e[0] === 'out' && e[4] === myId)?.[5]
-          over([
-            player.score,
-            player.kills,
-            player.peak,
-            Math.floor(world.time),
-            world.players.find((p) => p.id === id)?.name || 'a rival',
-          ])
+          over([player.kills, player.peak, Math.floor(world.time - player.spawn), player.killer])
           break
         }
       }
       if (playing) view.receive(world.packet(), myId, sound)
     } else if (socket?.readyState === 1 && now - lastSent >= 30) {
       const u = input()
-      socket.send(JSON.stringify([u.x, u.y, u.a, +u.fire, +u.dash]))
+      socket.send(JSON.stringify([u.dir, +u.fire]))
       lastSent = now
       if (now - lastPacket > 6000) failed()
     }

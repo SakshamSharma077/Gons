@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
-import { World, clamp } from '../public/world.js'
+import { World } from '../public/world.js'
 
 const server = createServer((req, res) => {
   res.writeHead(426, { 'Content-Type': 'text/plain' })
@@ -8,11 +8,13 @@ const server = createServer((req, res) => {
 })
 const sockets = new WebSocketServer({ server, maxPayload: 512, perMessageDeflate: false })
 const rooms = new Set()
+let idle
 function createRoom() {
-  const world = new World(14),
+  const world = idle && Date.now() - idle.at < 30000 ? idle.world : new World(),
     clients = new Map()
   let tick = 0
   const room = { world, clients }
+  idle = null
   rooms.add(room)
   // Rooms live only as long as their last human. No timer runs between games.
   const timer = setInterval(() => {
@@ -22,20 +24,8 @@ function createRoom() {
     const data = JSON.stringify(state)
     for (const [ws, p] of clients) {
       if (ws.readyState !== 1) continue
-      if (world.time - p.spawn >= 240 && world.players.includes(p)) {
-        ws.send(JSON.stringify({ end: [p.score, p.kills, p.peak, 240, null] }))
-        clients.delete(ws)
-        world.leave(p)
-        ws.close(1000, 'Run complete')
-      } else if (!world.players.includes(p)) {
-        const event = state.f.find((e) => e[0] === 'out' && e[4] === p.id)
-        const killer = world.players.find((q) => q.id === event?.[5])
-        ws.send(
-          JSON.stringify({
-            ...state,
-            end: [p.score, p.kills, p.peak, Math.round(world.time - p.spawn), killer?.name || 'a rival'],
-          }),
-        )
+      if (!world.players.includes(p)) {
+        ws.send(JSON.stringify({ end: [p.kills, p.peak, Math.floor(world.time - p.spawn), p.killer] }))
         clients.delete(ws)
         ws.close(1000, 'Round over')
       } else if (ws.bufferedAmount < 65000) ws.send(data)
@@ -43,6 +33,7 @@ function createRoom() {
     if (!clients.size) {
       clearInterval(timer)
       rooms.delete(room)
+      idle = { world, at: Date.now() }
     }
   }, 20)
   return room
@@ -88,15 +79,9 @@ sockets.on('connection', (ws, req) => {
       room = [...rooms].find((r) => r.clients.size < 12) || createRoom()
       p = room.world.join(m[1], m[2])
       room.clients.set(ws, p)
-      ws.send(JSON.stringify({ id: p.id }))
-    } else if (m.length === 5 && m.every(Number.isFinite)) {
-      p.input = {
-        x: clamp(m[0], -1, 1),
-        y: clamp(m[1], -1, 1),
-        a: clamp(m[2], -Math.PI, Math.PI),
-        fire: p.input.fire || m[3] === 1,
-        dash: p.input.dash || m[4] === 1,
-      }
+      ws.send(JSON.stringify({ id: p.id, seed: room.world.seed, e: room.world.packetEdges() }))
+    } else if (m.length === 2 && Number.isInteger(m[0]) && m[0] >= -1 && m[0] <= 3) {
+      p.input = { dir: m[0], fire: p.input.fire || m[1] === 1 }
     }
     deadline = now + 16000
   })

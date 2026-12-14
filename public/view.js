@@ -1,391 +1,306 @@
-import { W, H, walls, TAU, DASH, clamp } from './world.js'
-import { colors, line, gem, path, glow, dot, star } from './art.js'
-
-const { cos, sin, PI } = Math
-const panel = '#0d0c31de',
-  faint = '#b5b7e2',
-  white = '#fff',
-  gold = '#ffdb44'
-function box(g, x, y, w, h, r, col, border) {
+import { W, H, TAU, dx, dy, layout, clamp } from './world.js'
+import { colors, ink, line, polygon } from './art.js'
+const grey = '#657184',
+  light = '#ffffffee'
+function box(g, x, y, w, h, r, c = light) {
   g.beginPath()
   g.roundRect(x, y, w, h, r)
-  g.fillStyle = col
+  g.fillStyle = c
   g.fill()
-  if (border) {
-    g.strokeStyle = border
-    g.lineWidth = 1.5
-    g.stroke()
-  }
+  g.strokeStyle = '#19263828'
+  g.lineWidth = 1
+  g.stroke()
 }
-function label(g, s, x, y, size, c = white, align = 'center', border = false) {
-  g.font = '900 ' + size + 'px Nunito, sans-serif'
+function label(g, s, x, y, size, c = ink, align = 'center', weight = 900, halo = false) {
+  g.font = weight + ' ' + size + 'px Nunito,Arial,sans-serif'
   g.textAlign = align
   g.textBaseline = 'middle'
-  if (border) {
-    g.lineWidth = 4
-    g.strokeStyle = '#0b0b2e'
+  if (halo) {
+    g.strokeStyle = '#f8faf8'
+    g.lineWidth = size * 0.24
     g.lineJoin = 'round'
     g.strokeText(s, x, y)
   }
   g.fillStyle = c
   g.fillText(s, x, y)
 }
-function ring(g, x, y, r, c, w = 2, f = 1) {
+function ring(g, x, y, r, c, w) {
   g.beginPath()
-  g.arc(x, y, r, -PI / 2, TAU * f - PI / 2)
+  g.arc(x, y, r, 0, TAU)
   g.lineWidth = w
   g.strokeStyle = c
   g.stroke()
 }
-function crown(g, x, y) {
-  g.save()
-  g.translate(x, y)
-  path(
-    g,
-    [
-      [-10, 4],
-      [-13, -7],
-      [-5, -2],
-      [0, -10],
-      [5, -2],
-      [13, -7],
-      [10, 4],
-    ],
-    gold,
-    '#452553',
-    2,
-  )
-  g.restore()
-}
-function map(g, w, h, me, players, leader, small) {
-  const size = small ? 92 : 164,
-    k = size / W,
-    hh = H * k,
-    x = w - size - 18,
-    y = h - hh - 18
-  box(g, x - 5, y - 5, size + 10, hh + 10, 13, panel, '#827bf066')
-  g.save()
-  g.translate(x, y)
-  g.fillStyle = '#504b86'
-  for (const [a, b, r, s] of walls) g.fillRect(a * k, b * k, r * k, s * k)
-  for (const p of players)
-    if (p !== me) dot(g, p.x * k, p.y * k, p === leader ? 3 : 2, p === leader ? gold : colors[p.c])
-  ring(g, me.x * k, me.y * k, 4.4, white, 1.6)
-  dot(g, me.x * k, me.y * k, 2.7, colors[me.c])
-  g.restore()
-}
-function floor(g, x, y, w, h, t) {
-  g.fillStyle = '#0e0e2a'
+function field(g, cells, x, y, w, h, z) {
+  const a = Math.floor(x) - 1,
+    b = Math.floor(y) - 1
+  g.fillStyle = '#263649'
   g.fillRect(x, y, w, h)
-  if (x < 0 || y < 0 || x + w > W || y + h > H) {
-    for (let i = Math.floor(x / 90); i < (x + w) / 90; i++)
-      for (let j = Math.floor(y / 90); j < (y + h) / 90; j++) {
-        const a = i * 90 + sin(i * 37 + j * 53) * 32,
-          b = j * 90 + cos(i * 11 - j * 40) * 32
-        if (a > 5 && a < W - 5 && b > 5 && b < H - 5) continue
-        dot(g, a, b, 1.6, '#665dad')
-        if ((i + j) % 4 === 0) star(g, a + 32, b - 18, 5 + sin(t + i), '#514c93')
+  g.fillStyle = '#f8faf8'
+  for (let j = Math.max(0, b); j < Math.min(H, b + h + 4); j++)
+    for (let i = Math.max(0, a); i < Math.min(W, a + w + 4); i++) {
+      const id = j * W + i
+      if (!cells[id]) continue
+      g.fillRect(i - 0.51, j - 0.51, 1.02, 1.02)
+    }
+  for (let j = Math.max(0, b); j < Math.min(H, b + h + 4); j++)
+    for (let i = Math.max(0, a); i < Math.min(W, a + w + 4); i++) {
+      const id = j * W + i
+      if (!cells[id]) continue
+      const l = i - 0.5,
+        t = j - 0.5
+      g.fillStyle = '#dfe7e8'
+      if (cells[id - W]) g.fillRect(l, t, 1, 1.2 / z)
+      else {
+        g.fillStyle = '#ced8dc'
+        g.fillRect(l, t, 1, 0.075)
       }
-  }
-  g.save()
-  box(g, -6, -6, W + 12, H + 12, 24, '#1e1a4b', '#8e7bff')
-  g.clip()
-  for (let i = Math.max(0, Math.floor(x / 60) * 60); i < x + w; i += 60)
-    line(g, i, 0, i, H, 1, '#343064')
-  for (let j = Math.max(0, Math.floor(y / 60) * 60); j < y + h; j += 60) {
-    line(g, 0, j, W, j, 1, '#343064')
-    for (let i = Math.max(0, Math.floor(x / 120) * 120); i < x + w; i += 120)
-      dot(g, i, j, 1.7, '#554b8d')
-  }
-  ring(g, W / 2, H / 2, 184, '#42347b', 3)
-  ring(g, W / 2, H / 2, 158, '#42347b', 2)
-  g.save()
-  g.translate(W / 2, H / 2)
-  g.rotate(t * 0.06)
-  path(
-    g,
-    [
-      [0, -115],
-      [99, 57],
-      [-99, 57],
-    ],
-    null,
-    '#3d3174',
-    14,
-  )
-  g.restore()
-  for (const [a, b, r, s] of walls) {
-    if (a > x + w || b > y + h || a + r < x || b + s + 20 < y) continue
-    box(g, a - 2, b + 5, r + 4, s + 13, 13, '#0a092970')
-    box(g, a, b + 9, r, s, 12, '#100d36')
-    box(g, a, b, r, s, 11, '#484080', '#776dd1')
-    box(g, a + 5, b + 5, r - 10, s - 12, 8, '#302962', '#5b5198')
-    line(g, a + 12, b + 1, a + r - 12, b + 1, 3, '#a596f3')
-    for (const i of [a + 13, a + r - 13])
-      for (const j of [b + 13, b + s - 15]) dot(g, i, j, 2.4, '#756abd')
-    if (r > s) line(g, a + r * 0.37, b + s - 3, a + r * 0.63, b + s - 3, 3, '#ac8dff')
-    else line(g, a + r - 3, b + s * 0.36, a + r - 3, b + s * 0.64, 3, '#ac8dff')
-  }
-  g.restore()
+      if (cells[id - 1]) {
+        g.fillStyle = '#dfe7e8'
+        g.fillRect(l, t, 1.2 / z, 1)
+      }
+    }
 }
-function pickup(g, x, y, c, a) {
+function overhead(g, w, h, cells, me, players, edges) {
+  const z = Math.min((w - 56) / W, (h - 92) / H, 16)
+  g.fillStyle = '#0e18268c'
+  g.fillRect(0, 0, w, h)
   g.save()
-  g.translate(x, y)
-  g.rotate(a)
-  line(g, -12, 2, 12, 2, 10, '#0e0a37')
-  line(g, -12, 0, 12, 0, 8, colors[c])
-  line(g, -12, -1, 10, -1, 2.5, '#ffffffb8')
+  g.translate((w - z * W) / 2, (h - z * H) / 2)
+  box(g, -10, -10, W * z + 20, H * z + 20, 15, '#263649')
+  g.scale(z, z)
+  g.fillStyle = '#ecf0ee'
+  cells.forEach((c, i) => {
+    if (c) g.fillRect(i % W, Math.floor(i / W), 1.015, 1.015)
+  })
+  g.fillStyle = grey
+  for (const [i] of edges) g.fillRect((i % W) + 0.37, Math.floor(i / W) + 0.27, 0.26, 0.46)
+  for (const p of players)
+    if (p !== me) polygon(g, p.x + 0.5, p.y + 0.5, 0.44, p.sides, colors[p.c], 0, 0.1)
+  ring(g, me.x + 0.5, me.y + 0.5, 1.2, ink, 0.23)
+  polygon(g, me.x + 0.5, me.y + 0.5, 0.78, me.sides, colors[me.c], 0, 0.18)
   g.restore()
 }
 export class View {
-  constructor() {
+  constructor(seed) {
+    this.seed = seed
+    this.cells = layout(seed).cells
+    this.edges = []
     this.players = []
     this.bolts = []
-    this.edges = []
-    this.effects = []
-    this.flash = 0
-    this.feed = []
+    this.fx = []
+    this.message = ''
+    this.life = 0
   }
-  receive(state, id, beep) {
+  receive(state, id, sound) {
+    this.snapshot = state.p
     const old = this.players
     this.players = state.p
-      .map(([pid, x, y, sides, c, rot, name, score, kills, shield, dash, bot, age, peak]) => {
-        const prev = old.find((q) => q.id === pid)
+      .map(([pid, x, y, sides, c, dir, name, kills, shield, age, peak, bot, wind]) => {
+        const q = old.find((p) => p.id === pid)
         return {
           id: pid,
-          x: prev?.x ?? x,
-          y: prev?.y ?? y,
-          tx: x,
-          ty: y,
+          x: q?.x ?? x / 100,
+          y: q?.y ?? y / 100,
+          tx: x / 100,
+          ty: y / 100,
           sides,
           c,
-          a: rot / 100,
+          dir,
           name,
-          score,
           kills,
-          shield: shield / 100,
-          dash: dash / 100,
-          bot,
+          shield,
           age,
           peak,
+          bot,
+          wind,
         }
       })
-      .sort((a, b) => b.score - a.score || b.sides - a.sides)
+      .sort((a, b) => b.sides - a.sides || b.kills - a.kills || a.id - b.id)
     this.me = this.players.find((p) => p.id === id)
-    const bolts = this.bolts
-    this.bolts = state.b.map(([id, x, y, c, a]) => {
-      const prev = bolts.find((b) => b.id === id)
-      return { id, c, a: a / 100, x: prev?.x ?? x, y: prev?.y ?? y, tx: x, ty: y }
-    })
     if (state.e) this.edges = state.e
-    for (const [type, x, y, c, who, by] of state.f) {
-      if (type === 'grow' && !state.e)
-        this.edges = this.edges.filter((e) => Math.hypot(e[1] - x, e[2] - y) > 54)
-      if (who === id || by === id) {
-        beep(by === id ? (type === 'out' ? 'kill' : 'tag') : type)
-        if (who === id && type === 'hit') this.flash = 0.28
+    const prev = this.bolts
+    this.bolts = state.b.map(([id, x, y, c, dir]) => {
+      const q = prev.find((b) => b.id === id)
+      return { id, x: q?.x ?? x / 100, y: q?.y ?? y / 100, tx: x / 100, ty: y / 100, dir, c }
+    })
+    for (const [kind, x, y, c, who, n, by] of state.f) {
+      if (kind === 'grow' && !state.e) this.edges = this.edges.filter(([i]) => i !== by)
+      if (who === id && kind !== 'out') sound(kind)
+      const mine = kind === 'out' && by === id
+      if (mine) {
+        sound('kill')
+        this.message = (old.find((p) => p.id === who)?.name || 'Rival') + '  +' + n + ' edges'
+        this.life = 1.4
       }
-      if (!this.me) continue
-      if (type === 'out' && by === id) {
-        this.feed.push({
-          text: 'Shattered ' + (old.find((q) => q.id === who)?.name || 'a rival'),
-          life: 1.9,
-        })
-      }
-      const text =
-        who === id && type === 'grow' ? '+10' : by === id ? (type === 'hit' ? '+25' : '+100') : ''
-      if (text) this.effects.push({ x, y: y - 48, text, c, life: 0.7, max: 0.7 })
-      const count = { out: 26, hit: 13, grow: 8, shoot: 3, spark: 5, dash: 12 }[type] || 0
-      for (let i = 0; i < count; i++) {
-        const a = Math.random() * TAU,
-          v = 40 + Math.random() * 200,
-          life = 0.12 + Math.random() * (type === 'out' ? 0.5 : 0.24)
-        this.effects.push({ x, y, vx: v * cos(a), vy: v * sin(a), life, max: life, c })
-      }
+      if (kind === 'shoot') continue
+      this.fx.push({
+        x: x / 100,
+        y: y / 100,
+        c,
+        kind,
+        t: 0,
+        txt: kind === 'grow' && who === id ? '+' + n : kind === 'cross' ? '×2' : '',
+      })
     }
   }
   draw(g, w, h, t, dt, control) {
     const me = this.me
     if (!me) return
-    const small = w < 700 || h < 510,
-      touch = control.touch,
-      rank = this.players.indexOf(me) + 1
-    const zoom = clamp(Math.min(w, h) / 760, 0.62, 1.28)
-    const sx = w / zoom,
-      sy = h / zoom
-    const mix = 1 - Math.exp(-dt * 25)
+    const small = w < 740 || h < 480
+    const z = small ? Math.min(w / 10.4, h / 8) : clamp(Math.min(h / 12, w / 17), 36, 83)
     for (const p of [...this.players, ...this.bolts]) {
-      p.x += (p.tx - p.x) * mix
-      p.y += (p.ty - p.y) * mix
+      const f = 1 - Math.exp(-dt * (control.solo ? 45 : 30))
+      p.x += (p.tx - p.x) * f
+      p.y += (p.ty - p.y) * f
     }
-    const x = me.x - sx / 2,
-      y = me.y - sy / 2
-    const visible = (a, b) => a > x - 90 && a < x + sx + 90 && b > y - 90 && b < y + sy + 90
+    const left = me.x - w / 2 / z,
+      top = me.y - h / 2 / z
+    const visible = (x, y) =>
+      x > left - 1.7 && y > top - 1.7 && x < left + w / z + 1.7 && y < top + h / z + 1.7
     g.save()
-    g.scale(zoom, zoom)
-    g.translate(-x, -y)
-    floor(g, x, y, sx, sy, t)
-    for (const [id, a, b, c] of this.edges)
-      if (visible(a, b)) {
-        glow(g, a, b, 31, colors[c] + '39')
-        pickup(g, a, b, c, t * 1.8 + id)
-        if (sin(t * 3 + id) > 0.7) star(g, a + 13, b - 11, 5, white)
+    g.scale(z, z)
+    g.translate(-left, -top)
+    field(g, this.cells, left, top, w / z, h / z, z)
+    for (const [i, n] of this.edges) {
+      const x = i % W,
+        y = Math.floor(i / W)
+      if (!visible(x, y)) continue
+      g.save()
+      g.translate(x, y)
+      g.rotate(t * 1.85 + i * 2.13)
+      for (let k = 0; k < Math.min(n, 3); k++) {
+        const d = (k - (Math.min(n, 3) - 1) / 2) * 0.155
+        line(g, -0.297, d, 0.297, d, 0.096, ink)
       }
-    for (const p of this.players) {
+      g.restore()
+      if (n > 2) label(g, '×' + n, x + 0.31, y - 0.29, 12 / z, ink, 'center', 1000, true)
+    }
+    for (const p of [...this.players.filter((q) => q !== me), me]) {
       if (!visible(p.x, p.y)) continue
-      const r = 22 + (p.sides - 3) * 1.75,
-        mine = p === me
-      const a = mine ? control.aim : p.a
-      dot(g, p.x, p.y + r * 0.8, r, '#0c092b88', r * 0.36)
-      if (mine) {
-        ring(g, p.x, p.y, r + 9, '#ffffff6b', 2)
+      const { x, y, c, dir, sides } = p
+      if (p.shield > 0) ring(g, x, y, 0.475, '#00a58c', 0.035)
+      if (p.wind) ring(g, x, y, 0.466, '#e24937', 0.05)
+      polygon(g, x, y, 0.39, sides, colors[c], 0, Math.max(0.04, 2 / z))
+      if (p === me || p.wind) {
         g.save()
-        g.translate(p.x, p.y)
-        g.rotate(a)
-        path(
-          g,
-          [
-            [r + 27, 0],
-            [r + 13, -7],
-            [r + 13, 7],
-          ],
-          white,
-          '#110d3f',
-          2,
-        )
+        g.translate(x, y)
+        g.rotate(Math.PI * 0.5 * dir)
+        const col = p.wind ? '#ff4737' : ink
+        line(g, 0.49, -0.116, 0.606, 0, 0.068, col)
+        line(g, 0.49, 0.116, 0.606, 0, 0.068, col)
         g.restore()
       }
-      if (p.shield > 0) {
-        dot(g, p.x, p.y, r + 14, '#51fbff20')
-        ring(g, p.x, p.y, r + 14 + sin(t * 9) * 2, '#79ebff', 2)
-      }
-      gem(g, p.x, p.y, r, p.sides, p.c, 0.08 * sin(t * 2 + p.id), a)
-      label(g, p.name, p.x, p.y - r - 21, 15, mine ? white : colors[p.c], 'center', true)
-      if (p === this.players[0] && p.score) crown(g, p.x, p.y - r - 39)
-      if (mine) {
-        for (let i = 0; i < p.sides; i++)
-          box(g, p.x + 6 * (i - p.sides * 0.5), p.y + r + 15, 4.5, 6, 1.8, colors[p.c])
+      if (sides >= 10)
+        label(g, sides, x, y + 0.012, Math.min(0.29, 1.05 / String(sides).length), ink, 'center', 1000)
+      if (p !== me) {
+        const size = clamp(z * 0.22, 11, 15) / z
+        label(g, p.name, x, y - 0.48 - size * 0.5, size, ink, 'center', 900, true)
       }
     }
     for (const b of this.bolts) {
       if (!visible(b.x, b.y)) continue
-      g.save()
-      g.translate(b.x, b.y)
-      g.rotate(b.a)
-      path(
-        g,
-        [
-          [0, -13],
-          [-46, -3],
-          [-46, 3],
-          [0, 13],
-        ],
-        colors[b.c] + '66',
-      )
-      line(g, -29, 0, 0, 0, 4, colors[b.c])
-      line(g, 0, -12, 0, 12, 9, colors[b.c])
-      line(g, 0, -12, 0, 12, 4, white)
-      g.restore()
+      const x = b.x,
+        y = b.y,
+        u = dx[b.dir],
+        v = dy[b.dir]
+      line(g, x - u * 0.79, y - v * 0.79, x, y, 0.145, '#ff503936')
+      line(g, x - u * 0.32, y - v * 0.32, x + u * 0.32, y + v * 0.32, 0.137, ink)
+      line(g, x - u * 0.3, y - v * 0.3, x + u * 0.3, y + v * 0.3, 0.075, '#ff5438')
     }
-    for (const e of this.effects) {
-      e.life -= dt
-      g.globalAlpha = clamp((e.life / e.max) * 2, 0, 1)
-      if (e.text) {
-        e.y -= dt * 68
-        label(g, e.text, e.x, e.y, 19, gold, 'center', true)
-      } else {
-        e.x += e.vx * dt
-        e.y += e.vy * dt
-        line(g, e.x, e.y, e.x + e.vx * 0.035, e.y + e.vy * 0.035, 4, colors[e.c])
-      }
+    for (const e of this.fx) {
+      e.t += dt
+      if (!visible(e.x, e.y)) continue
+      g.globalAlpha = Math.max(0, 1 - e.t * 2.3)
+      if (e.kind === 'out' || e.kind === 'cross') {
+        for (let i = 0; i < 8; i++) {
+          const x = Math.cos(i * 0.7854),
+            y = Math.sin(i * 0.7854),
+            r = 0.24 + 1.7 * e.t
+          line(
+            g,
+            e.x + x * r,
+            e.y + y * r,
+            e.x + x * (r + 0.17),
+            e.y + y * (r + 0.17),
+            0.06,
+            colors[e.c],
+          )
+        }
+      } else ring(g, e.x, e.y, 0.13 + e.t * 0.88, '#419c8e', 0.03)
+      if (e.txt) label(g, e.txt, e.x + 0.45, e.y - 0.37 - e.t, 17 / z, ink, 'center', 1000, true)
     }
-    this.effects = this.effects.filter((e) => e.life > 0)
+    this.fx = this.fx.filter((e) => e.t < 0.46)
     g.restore()
-    if (this.flash > 0) {
-      g.fillStyle = 'rgba(255,60,112,' + this.flash * 0.6 + ')'
-      g.fillRect(0, 0, w, h)
-      this.flash -= dt
-    }
-    const humans = this.players.filter((p) => !p.bot).length
-    const status = control.solo ? 'Solo' : humans + ' online'
-    const left = Math.max(0, 240 - me.age)
-    if (!control.solo) {
-      const cx = small ? w - 56 : w / 2,
-        cy = small ? 76 : 34
-      box(g, cx - 30, cy - 16, 60, 32, 12, panel)
-      label(
-        g,
-        Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'),
-        cx,
-        cy + 1,
-        16,
-        left <= 15 ? gold : white,
-      )
-    }
-    box(g, 14, 14, small ? 148 : 192, small ? 68 : 92, 16, panel, '#6f64aa88')
-    gem(g, 36, 36, 14, me.sides, me.c)
-    label(g, me.score.toLocaleString(), 56, 38, small ? 20 : 24, gold, 'left')
-    label(g, me.sides + ' sides  ·  ' + me.kills + ' KO', 28, small ? 65 : 67, 14, white, 'left')
-    if (!small)
-      label(g, status + '  ·  #' + rank + ' of ' + this.players.length, 28, 89, 13, faint, 'left')
-    if (small) label(g, status + '  ·  #' + rank, 21, 97, 12, white, 'left', true)
+    const rank = this.players.indexOf(me) + 1
+    const online = this.players.filter((p) => !p.bot).length
+    const topText = me.sides.toLocaleString() + ' edges'
+    box(g, 12, 12, small ? 158 : 195, small ? 66 : 78, 12)
+    polygon(g, 35, small ? 34 : 37, 13, me.sides, colors[me.c], 0, 2)
+    label(g, topText, 57, small ? 35 : 38, small ? 18 : 22, ink, 'left', 1000)
+    label(
+      g,
+      '#' + rank + '   ·   ' + me.kills + ' KO   ·   ' + (control.solo ? 'Solo' : online + ' online'),
+      26,
+      small ? 61 : 71,
+      small ? 12 : 14,
+      grey,
+      'left',
+    )
     if (!small) {
-      box(g, w - 196, 66, 182, 187, 16, panel, '#6f64aa88')
-      label(g, 'LEADERBOARD', w - 105, 88, 13, faint)
-      this.players.slice(0, 5).forEach((p, i) => {
-        const cy = 117 + i * 28
-        if (!i) crown(g, w - 174, cy + 1)
-        else label(g, i + 1, w - 174, cy, 14, faint)
+      const count = 10,
+        rw = 176
+      box(g, w - rw - 12, 59, rw, 41 + count * 23, 12)
+      label(g, 'Top edges', w - rw + 2, 80, 14, ink, 'left')
+      for (const [i, p] of this.players.slice(0, count).entries()) {
+        const y = 106 + i * 23
+        if (p === me) {
+          g.fillStyle = '#d5f6ee'
+          g.fillRect(w - rw - 10, y - 11, rw - 4, 22)
+        }
+        polygon(g, w - rw + 9, y, 6.4, p.sides, colors[p.c], 0, 1.25)
         label(
           g,
-          p.name.length > 9 ? p.name.slice(0, 8) + '…' : p.name,
-          w - 153,
-          cy,
-          14,
-          p === me ? white : colors[p.c],
+          p.name.length > 10 ? p.name.slice(0, 9) + '…' : p.name,
+          w - rw + 23,
+          y + 1,
+          13,
+          ink,
           'left',
+          p === me ? 1000 : 800,
         )
-        label(g, p.score, w - 28, cy, 14, white, 'right')
-      })
-    }
-    if (!touch) map(g, w, h, me, this.players, this.players[0], small)
-    else if (h > 600) {
-      g.save()
-      g.translate(0, 130 - h + 69)
-      map(g, w, h, me, this.players, this.players[0], true)
-      g.restore()
-    }
-    for (const [i, item] of this.feed.entries()) {
-      label(g, item.text, w / 2, small ? 131 + i * 24 : 73 + i * 26, 18, gold, 'center', true)
-      item.life -= dt
-    }
-    this.feed = this.feed.filter((v) => v.life > 0)
-    if (!touch) {
-      box(g, w / 2 - 85, h - 65, 170, 45, 14, panel)
-      label(
-        g,
-        me.dash > 0 ? 'Dash in ' + me.dash.toFixed(1) + 's' : 'SPACE   •   Dash',
-        w / 2,
-        h - 47,
-        14,
-        white,
-      )
-      box(g, w / 2 - 69, h - 34, 138, 5, 2, '#514e82')
-      box(g, w / 2 - 69, h - 34, 138 * (1 - me.dash / DASH), 5, 2, colors[me.c])
-    } else {
-      for (const side of [0, 1]) {
-        const stick = control.sticks[side],
-          a = stick?.x ?? (side ? w - 78 : 78),
-          b = stick?.y ?? h - 88
-        dot(g, a, b, 47, '#0d093676')
-        ring(g, a, b, 47, '#ffffff65')
-        dot(g, a + (stick?.dx || 0), b + (stick?.dy || 0), 21, '#dadbff5e')
-        if (!stick) label(g, side ? 'FIRE' : 'MOVE', a, b, 12)
+        label(g, p.sides, w - 25, y + 1, 13, ink, 'right')
       }
-      const [dx, dy] = control.dashAt()
-      dot(g, dx, dy, 29, panel)
-      ring(g, dx, dy, 29, colors[me.c], 3, 1 - me.dash / DASH)
-      label(g, me.dash ? me.dash.toFixed(1) : 'DASH', dx, dy, 12)
     }
+    if (small && this.life > 0) label(g, this.message, w / 2, h - 157, 15, ink, 'center', 900, true)
+    if (!control.touch) {
+      const hint =
+        this.life > 0 && !small
+          ? this.message
+          : me.sides === 3
+            ? 'Pick up a spinning edge'
+            : me.age < 10
+              ? 'Space to fire · Misses can be collected'
+              : ''
+      if (hint) {
+        const width = hint.length * 7.4 + 30
+        box(g, (w - width) / 2, h - 53, width, 35, 12)
+        label(g, hint, w / 2, h - 35, 14)
+      }
+      if (!small) {
+        box(g, 14, h - 48, 97, 34, 10)
+        label(g, 'Tab   Map', 62, h - 30, 14)
+      }
+    } else {
+      const stick = control.sticks[0]
+      const a = stick?.x ?? 75,
+        b = stick?.y ?? h - 86
+      ring(g, a, b, 44, '#647789aa', 3)
+      ring(g, a + (stick?.dx || 0), b + (stick?.dy || 0), 17, '#647789cf', 8)
+      box(g, w - 127, h - 116, 105, 66, 25, me.sides > 3 ? '#35e0bae8' : '#e8efefdc')
+      label(g, me.sides > 3 ? 'Fire' : 'Need 4', w - 75, h - 82, 16)
+    }
+    this.life -= dt
+    if (control.map) overhead(g, w, h, this.cells, me, this.players, this.edges)
   }
 }
