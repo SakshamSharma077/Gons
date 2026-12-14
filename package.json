@@ -1,0 +1,8 @@
+{
+  "name": "facet-rush",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": { "start": "node dev.js", "test": "node --test" },
+  "dependencies": { "ws": "8.23.2" }
+}
